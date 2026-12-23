@@ -1,0 +1,231 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lunarium · Teruns</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0e151d;color:#fff6df;font:15px system-ui,sans-serif;display:grid;place-items:center;min-height:100svh;padding:18px 12px}
+main{width:min(100%,min(730px,84svh));min-width:0}header,.bar,footer{display:flex;align-items:center;gap:9px;flex-wrap:wrap}header,footer{justify-content:space-between}
+h1{font:normal clamp(26px,5vw,39px) Georgia;margin:0 0 12px}small{font-weight:600;font-size:11px;letter-spacing:.17em;color:#ffd393}
+canvas{width:100%;display:block;border-radius:10px;background:#172132;box-shadow:0 14px 50px #0004;touch-action:manipulation}
+button{font:600 14px system-ui;min-height:44px;color:inherit;background:#23313f;padding:0 13px;border-radius:8px;border:1px solid #ffffff21;cursor:pointer}button:hover,button:focus-visible{border-color:#ffda85}
+#play,button[aria-pressed=true]{background:#ffda94;color:#1d2430}input{accent-color:#ffda94;min-height:40px;min-width:58px;flex:1;cursor:pointer}
+.bar{margin:10px 0}.bar>*{flex-grow:1}.bar input{flex-grow:10}output{font:13px monospace;flex-grow:0}footer,p{font-size:13px;color:#b9c8d6;line-height:1.45}a{color:#ffda94}
+</style>
+<main><header><h1>Lunarium</h1><small>TERUNS &nbsp; / &nbsp; 04 &nbsp; / &nbsp; TIDAL CLOCK</small></header>
+<canvas width="960" height="960" aria-label="Three jellyfish light a hidden constellation in a brass porthole." id="art"></canvas>
+<div class="bar"><button id="play">Pause</button><input type="range" min="0" max="239" value="0" aria-label="Frame" id="seek"><output id="clock"></output><button id="sound" aria-pressed="false">Sound</button></div>
+<div class="bar"><button id="dusk">Still tide</button><button id="midnight">Star tide</button><button id="png">Save PNG</button></div>
+<div class="bar"><button id="chime1">Ⅰ · Reef</button><button id="chime2">Ⅱ · Drift</button><button id="chime3">Ⅲ · Bloom</button></div>
+<p>Tap the film to pause. Turn Sound on and play the three bells in any order. Each lights a different jellyfish.</p><footer>Original Canvas study · Offline<a href="https://teruns.com/before-after-studio?utm_source=github&utm_medium=lunarium&utm_campaign=before-after-studio&utm_content=before-after-studio" target="_blank" rel="noopener noreferrer">Pair two stills ↗</a></footer></main>
+<script>
+'use strict'
+const $=id=>document.getElementById(id),canvas=$('art'),W=canvas.width,H=canvas.height,last=239
+let c=canvas.getContext('2d'),seed=21
+const {sin,cos,PI,abs,min,max,pow,exp,sqrt,round}=Math,T=PI*2
+function rand(){seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296}
+function clamp(x){return min(1,max(0,x))}
+function ease(x){x=clamp(x);return x*x*(3-2*x)}
+function stops(g,arr){arr.forEach((col,i)=>g.addColorStop(i/(arr.length-1),col));return g}
+function grad(y0,y1,...cols){return stops(c.createLinearGradient(0,y0,0,y1),cols)}
+function rad(x,y,r,...cols){return stops(c.createRadialGradient(x,y,0,x,y,r),cols)}
+function box(x,y,w,h,f){c.fillStyle=f;c.fillRect(x,y,w,h)}
+function oval(x,y,w,h,f,angle=0){c.beginPath();c.ellipse(x,y,w,h,angle,0,T);c.fillStyle=f;c.fill()}
+function dot(x,y,r,f){oval(x,y,r,r,f)}
+function glow(x,y,r,col){box(x-r,y-r,2*r,2*r,rad(x,y,r,col,col.slice(0,7)+'00'))}
+function shape(d,f,l,w=1){const p=new Path2D(d);if(f){c.fillStyle=f;c.fill(p)}if(l){c.lineWidth=w;c.strokeStyle=l;c.stroke(p)}}
+function line(x,y,X,Y,col,w=1){c.beginPath();c.moveTo(x,y);c.lineTo(X,Y);c.lineWidth=w;c.strokeStyle=col;c.stroke()}
+function at(x,y,r=0,s=1,sy=s){c.save();c.translate(x,y);c.rotate(r);c.scale(s,sy)}
+function pop(){c.restore()}
+function star(x,y,r,col){at(x,y,0,r);shape('M0 -1Q.08 -.08 .78 0Q.08 .08 0 1Q-.08 .08 -.78 0Q-.08 -.08 0 -1',col);pop()}
+function buffer(draw){const a=document.createElement('canvas');a.width=W;a.height=H;let ctx=c;c=a.getContext('2d');c.lineCap=c.lineJoin='round';draw();c=ctx;return a}
+const grain=buffer(()=>{let p=c.createImageData(W,H);for(let i=0;i<p.data.length;i+=4){p.data[i]=p.data[i+1]=p.data[i+2]=rand()<.5?15:255;p.data[i+3]=rand()*19}c.putImageData(p,0,0)})
+function finish(){c.drawImage(grain,0,0);box(0,0,W,H,rad(W/2,H*.46,Math.hypot(W,H)*.55,'#00142b00','#00142b00','#080c2966'))}
+c.lineCap=c.lineJoin='round'
+let frame=0,running=false,audio=null,voice=null,base=0
+function save(blob,name){let a=document.createElement('a');a.download=name;a.href=URL.createObjectURL(blob);a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
+
+
+// Porthole, made of concentric turned brass rings.
+const gold='#ffe49c',white='#fff8da',mint='#86fffb',navy='#091834'
+function ring(x,y,r,f,w,a=0,b=T){c.beginPath();c.arc(x,y,r,a,b);c.strokeStyle=f;c.lineWidth=w;c.stroke()}
+const bezel=buffer(()=>{
+ box(0,0,W,H,grad(0,H,'#352637','#11162c','#0c0f23'))
+ at(480,480)
+ for(let i=0;i<180;i++){at(0,0,i*T/180);line(0,410,0,690,'#cc894523',2);pop()}
+ let brass=grad(-433,431,'#ffda86','#582817','#c86d32','#fff6b8','#986832','#472333','#f8bd70')
+ for(let [r,f,w] of [[454,'#070e20',40],[452,brass,32],[467,'#fff2bd',2],[461,'#57352b',4],[444,'#593425',7],[435,'#181929',9],[428,brass,8],[422,white,2]])ring(0,0,r,f,w)
+ for(let i=0;i<144;i++){
+  at(0,0,i*T/144)
+  if(i%12===0){dot(0,449,12,navy);dot(0,449,10,rad(-3,446,13,white,'#c4874e','#4a1c29'));line(-5,448,5,450,'#613727',2)}
+  else line(0,439,0,i%3?445:451,'#ffe4a2',1.4)
+  pop()
+ }
+ for(let j=0;j<4;j++){
+  at(0,0,T*j/4+PI/4)
+  for(let i of [-1,1]){
+   at(0,0,0,i,1)
+   shape('M0 660C140 538 132 489 92 489C36 489 57 553 78 529Q89 518 78 509',null,'#b67a4a',4)
+   shape('M0 654C19 586 47 570 34 524Q7 542 21 570Q-3 529 0 493',null,gold,2)
+   pop()
+  }
+  star(0,555,31,'#ffca74');star(0,555,20,navy);dot(0,555,6,mint)
+  pop()
+ }
+ pop()
+})
+const seabed=buffer(()=>{
+ seed=551
+ for(let i=0;i<178;i++){
+  let x=rand()*960,y=896-99*cos(x*.007)-rand()*32
+  oval(x,y,26+rand()*46,25+rand()*32,grad(y-30,y+12,'#19657b','#12253e','#0f1532'))
+ }
+ function branch(n,k){
+  let a=rand()*45+24
+  line(0,0,0,-a,k,n*2)
+  dot(0,-a,n,k)
+  if(n>1)for(let j of [-1,1]){at(0,-a,j*(.28+.45*rand()),.82);branch(n-1,k);pop()}
+  else dot(0,-a,3,'#ffd793')
+ }
+ for(let i=0;i<22;i++){
+  let x=rand()*960,y=951-abs(x-480)*.5
+  at(x,y,rand()-.5,.46+rand()*.84)
+  branch(5,['#cc5473','#f68069','#22667c','#4488ac'][i%4]);pop()
+ }
+ for(let j of [-1,1])for(let i=0;i<31;i++){
+  let p=rand(),x=480+j*(75+415*p)
+  at(x,1018-245*p,(rand()-.45)*1.3,.42+p*.98)
+  shape('M0 0Q-37 -49 -9 -113Q11 -145 3 -183Q46 -137 20 -88Q-2 -45 0 0',grad(-180,0,i%2?'#239ca1':'#22608d','#091637'))
+  shape('M0 0Q-18 -63 6 -111L8 -149',null,'#65eff05e',2);pop()
+ }
+})
+const colors=['#80ffe8','#ff94c8','#ffbc61']
+function jelly(x,y,r,angle,t,hue,power){
+ let pulse=.5+.5*cos(t*3.56),rx=132+30*pulse,ry=121-28*pulse
+ at(x,y,angle,r)
+ glow(0,-30,254,hue+(power>.5?'63':'31'))
+ // Narrow filaments lag behind the contractions of the bell.
+ for(let j=0;j<24;j++){
+  let a=j*T/24,span=198+77*cos(3*a)+62*sin(7*a),u=sin(a)*rx*.88
+  c.beginPath()
+  for(let k=0;k<=26;k++){
+   let b=k/26,h=b*span,v=u*(1-.59*b)+b*33*sin(a*5+t*2-h*.036)+31*sin(t*.85-h*.026)*b
+   c.lineTo(v,h-1)
+   if(k%3===1){c.save();c.fillStyle=hue+'df';c.fillRect(v,h,2,2);c.restore()}
+  }
+  c.strokeStyle=j%3?hue+'8a':'#fff8d5bb';c.lineWidth=j%3?1:1.8;c.stroke()
+ }
+ for(let j=0;j<7;j++){
+  let phase=j*2.4,span=190+76*sin(phase)
+  for(let i=0;i<39;i++){
+   let u=i/39,a=t*2-u*8+phase,v=sin(phase)*38+sin(a)*19+cos(a*2)*8
+   oval(v,u*span,3+(1-u)*11,7,j%2?hue+'57':'#fff2bb61',a/2)
+  }
+ }
+ at(0,0,0,rx/151,ry/114)
+ oval(0,0,151,25,grad(-25,25,hue+'19',hue+'91','#16345888'))
+ const cap='M-151 1C-151 -149 151 -149 151 1Q0 48 -151 1'
+ shape(cap,rad(-22,-26,157,'#fff5ccdd',hue+'93','#7a5deb59',hue+'c4'),'#cbfffd',2.4)
+ glow(0,-44,85,hue+'c7')
+ for(let j=-6;j<=6;j++){
+  let u=j/6,v=151*u,b=25*(1-u*u)
+  c.beginPath();c.moveTo(0,-111);c.bezierCurveTo(v*.72,-106,v,-68,v,b);c.strokeStyle='#feffff81';c.lineWidth=1.6;c.stroke()
+  dot(v,b,4,hue);dot(v,b,2,white)
+ }
+ for(let j=0;j<4;j++){at(0,-48,j*PI/2+t*.25);oval(0,-12,8,15,'#ffecd7a9');pop()}
+ for(let j=0;j<200;j++){
+  let p=(j*13.137)%T,f=(j*.617)%1
+  dot(147*cos(p)*sqrt(1-f*f),-109*f,1+.84*sin(j*7),white+'b6')
+ }
+ shape('M-120 -44 Q-98 -93 -25 -104',null,'#fffdf7aa',5)
+ shape('M-151 1Q0 48 151 1',null,white,2.6)
+ pop();pop()
+}
+const marks=[1.5,3.8,6.12],notes=[74,81,86]
+let extra=[-10,-10,-10]
+function paint(t){
+ seed=4492;c.drawImage(bezel,0,0)
+ c.save();c.beginPath();c.arc(480,480,421,0,T);c.clip()
+ box(0,0,960,960,grad(55,863,'#2aaaba','#15528b','#132b58','#16153e','#0d1229'))
+ glow(349,90,550,'#79fffca3')
+ for(let i=0;i<38;i++){
+  let x=100+rand()*780,w=rand()*56+10
+  at(x,12,.39+.1*sin(i+.56*t))
+  box(0,0,w,840,grad(0,840,'#cafdf326','#80dafa0b','#a7fede00'));pop()
+ }
+ for(let i=0;i<23;i++){
+  let x=90+(rand()*765+t*(8+rand()*20))%795,y=125+rand()*218
+  at(x,y,-.09,.3+rand()*.62);oval(0,0,15,6,'#082d587b')
+  shape('M-12 0L-25 -7L-23 7Z','#082d587b');pop()
+ }
+ for(let i=0;i<290;i++){
+  let x=rand()*948+17*sin(i+t),y=945-((rand()*930+t*(9+rand()*38))%944)
+  if(i%9){dot(x,y,rand()*2.3,'#b7fcff88')}else{let r=rand()*8+3;ring(x,y,r,'#c6fbff8a',1.2);dot(x-r*.42,y-r*.46,r*.19,white)}
+ }
+ c.drawImage(seabed,0,0)
+ let pos=[[224+22*sin(t),485-28*sin(1.25*t),.54,-.34],[753+16*cos(t),382+46*sin(1.12*t),.59,.34],[466+29*sin(t*.83),413+30*cos(t*1.52)-12*ease((t-5.8)/2),1.12,-.16+.22*sin(t*.74)]]
+ let all=extra.every(k=>k>=0),reveal=all?1:ease((t-6.3)/1.28)
+ for(let i=0;i<3;i++){
+  let [x,y,r,a]=pos[i],k=t-marks[i],p=max(0,k>=0?exp(-k*1.4):0,extra[i]>=0?exp(-abs(t-extra[i])*2):0)
+  if(p>.02){c.globalAlpha=p*.87;ring(x,y,70+(1-p)*230,colors[i],3);glow(x,y,252,colors[i]+'94');c.globalAlpha=1}
+  jelly(x,y-r*p*29,r*(1+.11*p),a,t+i*1.27,colors[i],p)
+ }
+ box(0,0,960,295,grad(46,295,'#0d1b4b'+Math.floor(reveal*209).toString(16).padStart(2,'0'),'#00225500'))
+ let pts=[[208,296],[300,217],[403,201],[497,128],[609,164],[684,246],[768,231]]
+ for(let j=0;j<pts.length;j++){
+  let k=clamp(reveal*8-j),[x,y]=pts[j];if(!k)continue
+  c.globalAlpha=k;if(j)line(...pts[j-1],x,y,'#fff7c9ef',3.1)
+  glow(x,y,42,'#ffb42afa');star(x,y,20+4*sin(t*5+j),white);c.globalAlpha=1
+ }
+ box(0,0,W,H,rad(480,480,422,'#00000000','#00000000','#00000000','#07133066','#052040c2'))
+ ring(480,480,404,'#d8ffff87',5,3.39,4.21);ring(480,480,393,'#d8ffff4a',15,3.63,4)
+ ring(480,480,408,'#fff7d8aa',3,.03,.76)
+ pop()
+ for(let j=0;j<3;j++){
+  let x=480+125*(j-1),y=j===1?898:879
+  dot(x,y,27,navy);ring(x,y,24,gold,3)
+  if(t>=marks[j]||extra[j]>=0){glow(x,y,61,colors[j]+'a9');dot(x,y,19,rad(x-6,y-6,27,white,colors[j],navy))}else dot(x,y,18,'#293753')
+  star(x,y,13,gold)
+ }
+ finish()
+}
+function score(note){
+ for(let i=0;i<16;i++)note(i*.6,[38,45,53,57,41,48,53,60][i%8],.054,2.44,.49)
+ for(let i=0;i<3;i++)note(marks[i],notes[i],.16,2.35,[.11,.9,.5][i],true)
+ ;[74,77,81,84,86,89,93].forEach((n,i)=>note(6.38+i*.156,n,.07,1.95,.24+.083*i,true))
+}
+function restore(n){extra.fill(-10);seek(n)}
+$('dusk').onclick=()=>restore(0);$('midnight').onclick=()=>restore(210)
+for(let i=0;i<3;i++)$('chime'+(i+1)).onclick=()=>{
+ if(frame===last)restore(0);extra[i]=frame/24;draw(frame)
+ if(audio&&$('sound').getAttribute('aria-pressed')==='true'){
+  let o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime
+  o.frequency.value=440*2**((notes[i]-69)/12);o.connect(g);g.connect(audio.destination)
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.14,t+.015);g.gain.exponentialRampToValueAtTime(.00001,t+1.62)
+  o.start();o.stop(t+1.66)
+ }
+}
+function draw(n){frame=n;paint(n/24);$('seek').value=n;$('clock').textContent=(n/24).toFixed(2)+'s'}
+function stopSound(){if(voice){voice.stop();voice=null}}
+function sync(){stopSound();if(!audio||!running||$('sound').getAttribute('aria-pressed')!='true')return
+ const b=audio.createBuffer(2,Math.ceil((last+1)/24*32000),32000)
+ const l=b.getChannelData(0),r=b.getChannelData(1)
+ function note(t,f,v,d,x=.5,metal=false){
+  x=clamp(x);f=440*2**((f-69)/12)
+  let start=round(t*32000)
+  for(let i=start;i<min(l.length,start+d*32000);i++){
+   let u=(i-start)/32000,a=T*f*u
+   let y=v*min(1,160*u)*exp(-4*u/d)*min(1,(l.length-i)/3300)*(sin(a)+.24*sin((metal?2.71:2.002)*a)*exp(-4*u)+.105*sin(4.03*a))
+   l[i]+=y*sqrt(1-x);r[i]+=y*sqrt(x)
+  }
+ }
+ score(note)
+ voice=audio.createBufferSource();voice.buffer=b;voice.connect(audio.destination);voice.start(0,frame/24)
+}
+function play(on){running=on;if(on&&frame===last){extra.fill(-10);draw(0)};sync();base=performance.now()-frame*1000/24;$('play').textContent=on?'Pause':frame===last?'Replay':'Play'}
+function seek(n){play(false);draw(n);$('play').textContent=n===last?'Replay':'Play'}
+function tick(now){if(running){let n=Math.floor((now-base)*.024);if(n>last){draw(last);play(false)}else if(n>=0&&n!==frame)draw(n)}requestAnimationFrame(tick)}
+$('sound').onclick=async()=>{if(!audio)audio=new AudioContext();await audio.resume();let el=$('sound');el.setAttribute('aria-pressed',el.getAttribute('aria-pressed')!=='true');sync()}
+$('play').onclick=canvas.onclick=()=>play(!running)
+$('png').onclick=()=>{let n=frame;canvas.toBlob(b=>save(b,'lunarium-'+n+'.png'))}
+$('seek').oninput=e=>seek(+e.target.value)
+document.addEventListener('visibilitychange',()=>{if(document.hidden)play(false)})
+draw(0);play(!matchMedia('(prefers-reduced-motion: reduce)').matches);requestAnimationFrame(tick)
+</script></html>
